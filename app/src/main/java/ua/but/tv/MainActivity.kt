@@ -81,6 +81,7 @@ class MainActivity : Activity() {
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, weighted())
         filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, weighted())
+        filters.addView(actionButton("Історія") { showHistory() }, weighted())
         root.addView(filters)
         search = EditText(this).apply {
             hint = "Пошук каналів"
@@ -299,6 +300,7 @@ class MainActivity : Activity() {
             row.addView(Button(this).apply {
                 text = "Дивитися"
                 setOnClickListener {
+                    saveToHistory(channel)
                     startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
                         .putExtra(PlayerActivity.EXTRA_URL, channel.url)
                         .putExtra(PlayerActivity.EXTRA_NAME, channel.name))
@@ -306,6 +308,41 @@ class MainActivity : Activity() {
             })
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         }
+    }
+
+    private fun saveToHistory(channel: TvChannel) {
+        val prefs = getSharedPreferences("tv_app", MODE_PRIVATE)
+        val old = JSONArray(prefs.getString("history", "[]"))
+        val entries = mutableListOf<JSONObject>()
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optString("url") != channel.url) entries.add(item)
+        }
+        entries.add(0, JSONObject().put("name", channel.name).put("url", channel.url))
+        val saved = JSONArray()
+        entries.take(30).forEach { saved.put(it) }
+        prefs.edit().putString("history", saved.toString()).apply()
+    }
+
+    private fun showHistory() {
+        val history = JSONArray(getSharedPreferences("tv_app", MODE_PRIVATE).getString("history", "[]"))
+        if (history.length() == 0) {
+            android.widget.Toast.makeText(this, "Історія перегляду порожня", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val entries = (0 until history.length()).map { history.getJSONObject(it) }
+        AlertDialog.Builder(this)
+            .setTitle("Нещодавно переглянуті")
+            .setItems(entries.map { it.optString("name", "Телеканал") }.toTypedArray()) { _, which ->
+                val item = entries[which]
+                val url = item.optString("url")
+                val name = item.optString("name", "Телеканал")
+                startActivity(Intent(this, PlayerActivity::class.java)
+                    .putExtra(PlayerActivity.EXTRA_URL, url)
+                    .putExtra(PlayerActivity.EXTRA_NAME, name))
+            }
+            .setNegativeButton("Закрити", null)
+            .show()
     }
 
     override fun onDestroy() {
