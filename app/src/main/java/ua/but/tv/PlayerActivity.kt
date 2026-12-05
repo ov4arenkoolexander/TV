@@ -1,6 +1,11 @@
 package ua.but.tv
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.widget.Button
 import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
@@ -13,6 +18,8 @@ import androidx.media3.ui.PlayerView
 
 class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
+    private val timerHandler = Handler(Looper.getMainLooper())
+    private var sleepTask: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +40,16 @@ class PlayerActivity : Activity() {
             setBackgroundColor(0x99000000.toInt())
         }
         root.addView(label)
+        val sleepButton = Button(this).apply {
+            text = "Таймер сну"
+            isFocusable = true
+            setOnClickListener { showSleepTimer() }
+        }
+        root.addView(sleepButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply { setMargins(0, 0, 24, 24) })
         setContentView(root)
 
         player = ExoPlayer.Builder(this).build().also { exo ->
@@ -48,8 +65,34 @@ class PlayerActivity : Activity() {
         }
     }
 
+    private fun showSleepTimer() {
+        val options = arrayOf("Вимкнути таймер", "15 хвилин", "30 хвилин", "60 хвилин", "120 хвилин")
+        val minutes = listOf(0, 15, 30, 60, 120)
+        AlertDialog.Builder(this)
+            .setTitle("Таймер сну")
+            .setItems(options) { _, which ->
+                sleepTask?.let { timerHandler.removeCallbacks(it) }
+                val selected = minutes[which]
+                if (selected == 0) {
+                    sleepTask = null
+                    android.widget.Toast.makeText(this, "Таймер вимкнено", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    val task = Runnable {
+                        player?.pause()
+                        finish()
+                    }
+                    sleepTask = task
+                    timerHandler.postDelayed(task, selected * 60_000L)
+                    android.widget.Toast.makeText(this, "Відтворення зупиниться через $selected хв.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
     override fun onStop() {
         super.onStop()
+        sleepTask?.let { timerHandler.removeCallbacks(it) }
         player?.release()
         player = null
     }
