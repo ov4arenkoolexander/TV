@@ -56,9 +56,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         loadSaved()
         scheduleCatalogRefresh()
+        val compact = resources.configuration.smallestScreenWidthDp < 600
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 20, 32, 20)
+            setPadding(if (compact) 14 else 32, if (compact) 12 else 20, if (compact) 14 else 32, if (compact) 12 else 20)
             setBackgroundColor(0xff101827.toInt())
         }
         root.addView(TextView(this).apply {
@@ -72,16 +73,20 @@ class MainActivity : Activity() {
             setTextColor(0xffbdc9d9.toInt())
             setPadding(0, 0, 0, 16)
         })
-        val sourceActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        sourceActions.addView(actionButton("Джерела каналів") { chooseCatalogSources() }, weighted())
-        sourceActions.addView(actionButton("Оновити каталог") { discoverPublicChannels() }, weighted())
-        sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, weighted())
+        val sourceActions = LinearLayout(this).apply {
+            orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        }
+        val sourceParams = if (compact) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 4 } else weighted()
+        sourceActions.addView(actionButton("Джерела каналів") { chooseCatalogSources() }, sourceParams)
+        sourceActions.addView(actionButton("Оновити каталог") { discoverPublicChannels() }, sourceParams)
+        sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, sourceParams)
         root.addView(sourceActions)
 
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, weighted())
-        filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, weighted())
-        filters.addView(actionButton("Історія") { showHistory() }, weighted())
+        val filterParams = if (compact) LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 4 } else weighted()
+        filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, filterParams)
+        filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, filterParams)
+        filters.addView(actionButton("Історія") { showHistory() }, filterParams)
         root.addView(filters)
         search = EditText(this).apply {
             hint = "Пошук каналів"
@@ -108,6 +113,8 @@ class MainActivity : Activity() {
     private fun weighted() = LinearLayout.LayoutParams(0, 58, 1f).apply { marginEnd = 8 }
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
+        textSize = if (resources.configuration.smallestScreenWidthDp < 600) 13f else 15f
+        minHeight = if (resources.configuration.smallestScreenWidthDp < 600) 46 else 54
         isFocusable = true
         setOnClickListener { action() }
     }
@@ -284,10 +291,10 @@ class MainActivity : Activity() {
             }
             row.addView(TextView(this).apply {
                 text = "${channel.name}\n${channel.group}"
-                textSize = 18f
+                textSize = if (resources.configuration.smallestScreenWidthDp < 600) 15f else 18f
                 setTextColor(-1)
-                setPadding(12, 8, 8, 8)
-            }, LinearLayout.LayoutParams(0, 66, 1f))
+                setPadding(10, 8, 8, 8)
+            }, LinearLayout.LayoutParams(0, if (resources.configuration.smallestScreenWidthDp < 600) 60 else 66, 1f))
             row.addView(Button(this).apply {
                 text = if (favorites.contains(channel.url)) "★" else "☆"
                 contentDescription = "Обране"
