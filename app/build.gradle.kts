@@ -2,9 +2,20 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val signingStorePath = System.getenv("TV_KEYSTORE_FILE")
+val signingStorePassword = System.getenv("TV_KEYSTORE_PASSWORD")
+val signingKeyAlias = System.getenv("TV_KEY_ALIAS")
+val signingKeyPassword = System.getenv("TV_KEY_PASSWORD")
+val hasReleaseSigning = !signingStorePath.isNullOrBlank() &&
+    !signingStorePassword.isNullOrBlank() &&
+    !signingKeyAlias.isNullOrBlank() &&
+    !signingKeyPassword.isNullOrBlank()
+
 android {
     namespace = "ua.but.tv"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "ua.but.tv"
         minSdk = 23
@@ -12,12 +23,37 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(signingStorePath!!)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
 }
+
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
