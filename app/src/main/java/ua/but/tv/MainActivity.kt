@@ -84,7 +84,7 @@ class MainActivity : Activity() {
         root.addView(filters)
         search = EditText(this).apply {
             hint = "Пошук каналів"
-            singleLine = true
+            setSingleLine(true)
             textSize = 18f
             setTextColor(-1)
             setHintTextColor(0xff9aa9bd.toInt())
