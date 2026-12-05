@@ -3,6 +3,8 @@ package ua.but.tv
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -12,12 +14,21 @@ import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 data class TvChannel(val name: String, val url: String, val group: String = "Інші")
 
 class MainActivity : Activity() {
+    companion object {
+        private const val UKRAINE_PLAYLIST_URL = "https://iptv-org.github.io/iptv/countries/ua.m3u"
+    }
     private val channels = mutableListOf<TvChannel>()
     private val favorites = mutableSetOf<String>()
+    private val autoCatalogUrls = mutableSetOf<String>()
+    private val io = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
     private var showFavorites = false
@@ -41,11 +52,15 @@ class MainActivity : Activity() {
             setTextColor(0xffbdc9d9.toInt())
             setPadding(0, 0, 0, 16)
         })
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(actionButton("Додати M3U") { choosePlaylist() }, weighted())
-        actions.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, weighted())
-        actions.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, weighted())
-        root.addView(actions)
+        val sourceActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sourceActions.addView(actionButton("Автопошук каналів") { discoverPublicChannels() }, weighted())
+        sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, weighted())
+        root.addView(sourceActions)
+
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, weighted())
+        filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, weighted())
+        root.addView(filters)
         search = EditText(this).apply {
             hint = "Пошук каналів"
             singleLine = true
@@ -73,6 +88,51 @@ class MainActivity : Activity() {
         text = label
         isFocusable = true
         setOnClickListener { action() }
+    }
+
+    private fun discoverPublicChannels() {
+        android.widget.Toast.makeText(this, "Шукаю відкриті канали України…", android.widget.Toast.LENGTH_SHORT).show()
+        io.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(UKRAINE_PLAYLIST_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "TV-Android-App/1.0")
+                }
+                if (connection.responseCode !in 200..299) {
+                    throw IllegalStateException("HTTP ${connection.responseCode}")
+                }
+                val playlist = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val found = parseM3u(playlist).distinctBy { it.url }
+                mainHandler.post {
+                    if (found.isEmpty()) {
+                        android.widget.Toast.makeText(this, "У каталозі поки немає доступних каналів.", android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        channels.removeAll { autoCatalogUrls.contains(it.url) }
+                        autoCatalogUrls.clear()
+                        autoCatalogUrls.addAll(found.map { it.url })
+                        val existingUrls = channels.map { it.url }.toMutableSet()
+                        found.filter { existingUrls.add(it.url) }.forEach { channels.add(it) }
+                        favorites.retainAll(channels.map { it.url }.toSet())
+                        saveChannels()
+                        saveFavorites()
+                        getSharedPreferences("tv_app", MODE_PRIVATE).edit()
+                            .putString("auto_catalog_urls", JSONArray(autoCatalogUrls).toString()).apply()
+                        showFavorites = false
+                        renderChannels()
+                        android.widget.Toast.makeText(this, "Каталог оновлено. Знайдено каналів: ${found.size}", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    android.widget.Toast.makeText(this, "Не вдалося завантажити каталог. Перевір інтернет і спробуй ще раз.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
     }
 
     private fun choosePlaylist() {
@@ -176,6 +236,11 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        io.shutdownNow()
+    }
+
     private fun saveChannels() {
         val array = JSONArray()
         channels.forEach { array.put(JSONObject().put("name", it.name).put("url", it.url).put("group", it.group)) }
@@ -196,6 +261,8 @@ class MainActivity : Activity() {
             }
             val favs = JSONArray(prefs.getString("favorites", "[]"))
             for (i in 0 until favs.length()) favorites.add(favs.getString(i))
+            val autoUrls = JSONArray(prefs.getString("auto_catalog_urls", "[]"))
+            for (i in 0 until autoUrls.length()) autoCatalogUrls.add(autoUrls.getString(i))
         } catch (_: Exception) { }
     }
 }
