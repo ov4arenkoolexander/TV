@@ -8,6 +8,13 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.app.AlertDialog
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -22,11 +29,23 @@ data class TvChannel(val name: String, val url: String, val group: String = "І�
 
 class MainActivity : Activity() {
     companion object {
-        private const val UKRAINE_PLAYLIST_URL = "https://iptv-org.github.io/iptv/countries/ua.m3u"
+        private val CATALOG_SOURCES = listOf(
+            CatalogSource("Україна", "https://iptv-org.github.io/iptv/countries/ua.m3u"),
+            CatalogSource("Польща", "https://iptv-org.github.io/iptv/countries/pl.m3u"),
+            CatalogSource("Німеччина", "https://iptv-org.github.io/iptv/countries/de.m3u"),
+            CatalogSource("Велика Британія", "https://iptv-org.github.io/iptv/countries/uk.m3u"),
+            CatalogSource("США", "https://iptv-org.github.io/iptv/countries/us.m3u"),
+            CatalogSource("Новини", "https://iptv-org.github.io/iptv/categories/news.m3u"),
+            CatalogSource("Спорт", "https://iptv-org.github.io/iptv/categories/sports.m3u"),
+            CatalogSource("Фільми", "https://iptv-org.github.io/iptv/categories/movies.m3u"),
+            CatalogSource("Музика", "https://iptv-org.github.io/iptv/categories/music.m3u"),
+            CatalogSource("Дитячі", "https://iptv-org.github.io/iptv/categories/kids.m3u")
+        )
     }
     private val channels = mutableListOf<TvChannel>()
     private val favorites = mutableSetOf<String>()
     private val autoCatalogUrls = mutableSetOf<String>()
+    private val selectedSources = mutableListOf(CATALOG_SOURCES.first())
     private val io = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var list: LinearLayout
@@ -36,6 +55,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSaved()
+        scheduleCatalogRefresh()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 20, 32, 20)
@@ -53,7 +73,8 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 16)
         })
         val sourceActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        sourceActions.addView(actionButton("Автопошук каналів") { discoverPublicChannels() }, weighted())
+        sourceActions.addView(actionButton("Джерела каналів") { chooseCatalogSources() }, weighted())
+        sourceActions.addView(actionButton("Оновити каталог") { discoverPublicChannels() }, weighted())
         sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, weighted())
         root.addView(sourceActions)
 
@@ -90,31 +111,84 @@ class MainActivity : Activity() {
         setOnClickListener { action() }
     }
 
+    private fun chooseCatalogSources() {
+        val labels = CATALOG_SOURCES.map { it.label }.toTypedArray()
+        val checked = BooleanArray(CATALOG_SOURCES.size) { source ->
+            selectedSources.any { it.url == CATALOG_SOURCES[source].url }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Оберіть країни та категорії")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton("Зберегти") { _, _ ->
+                selectedSources.clear()
+                CATALOG_SOURCES.forEachIndexed { index, source ->
+                    if (checked[index]) selectedSources.add(source)
+                }
+                if (selectedSources.isEmpty()) selectedSources.add(CATALOG_SOURCES.first())
+                saveSelectedSources()
+                android.widget.Toast.makeText(this, "Обрано джерел: ${selectedSources.size}", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
+    private fun scheduleCatalogRefresh() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<CatalogRefreshWorker>(24, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "tv_catalog_refresh",
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    private fun saveSelectedSources() {
+        val array = JSONArray()
+        selectedSources.forEach { array.put(JSONObject().put("label", it.label).put("url", it.url)) }
+        getSharedPreferences("tv_app", MODE_PRIVATE).edit()
+            .putString("catalog_sources", array.toString()).apply()
+    }
+
     private fun discoverPublicChannels() {
-        android.widget.Toast.makeText(this, "Шукаю відкриті канали України…", android.widget.Toast.LENGTH_SHORT).show()
+        if (selectedSources.isEmpty()) selectedSources.add(CATALOG_SOURCES.first())
+        val sources = selectedSources.toList()
+        android.widget.Toast.makeText(this, "Оновлюю каталог із джерел: ${sources.size}…", android.widget.Toast.LENGTH_SHORT).show()
         io.execute {
-            var connection: HttpURLConnection? = null
             try {
-                connection = (URL(UKRAINE_PLAYLIST_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 25000
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", "TV-Android-App/1.0")
+                val found = mutableListOf<TvChannel>()
+                var successfulSources = 0
+                sources.forEach { source ->
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 15000
+                            readTimeout = 25000
+                            requestMethod = "GET"
+                            setRequestProperty("User-Agent", "TV-Android-App/1.0")
+                        }
+                        if (connection.responseCode in 200..299) {
+                            val playlist = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            found.addAll(parseM3u(playlist))
+                            successfulSources++
+                        }
+                    } finally {
+                        connection?.disconnect()
+                    }
                 }
-                if (connection.responseCode !in 200..299) {
-                    throw IllegalStateException("HTTP ${connection.responseCode}")
-                }
-                val playlist = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val found = parseM3u(playlist).distinctBy { it.url }
+                val unique = found.distinctBy { it.url }
                 mainHandler.post {
-                    if (found.isEmpty()) {
-                        android.widget.Toast.makeText(this, "У каталозі поки немає доступних каналів.", android.widget.Toast.LENGTH_LONG).show()
+                    if (successfulSources == 0) {
+                        android.widget.Toast.makeText(this, "Не вдалося завантажити жодне джерело. Перевір інтернет.", android.widget.Toast.LENGTH_LONG).show()
                     } else {
                         channels.removeAll { autoCatalogUrls.contains(it.url) }
                         autoCatalogUrls.clear()
-                        autoCatalogUrls.addAll(found.map { it.url })
+                        autoCatalogUrls.addAll(unique.map { it.url })
                         val existingUrls = channels.map { it.url }.toMutableSet()
-                        found.filter { existingUrls.add(it.url) }.forEach { channels.add(it) }
+                        unique.filter { existingUrls.add(it.url) }.forEach { channels.add(it) }
                         favorites.retainAll(channels.map { it.url }.toSet())
                         saveChannels()
                         saveFavorites()
@@ -122,15 +196,13 @@ class MainActivity : Activity() {
                             .putString("auto_catalog_urls", JSONArray(autoCatalogUrls).toString()).apply()
                         showFavorites = false
                         renderChannels()
-                        android.widget.Toast.makeText(this, "Каталог оновлено. Знайдено каналів: ${found.size}", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(this, "Каталог оновлено: ${unique.size} каналів із ${successfulSources} джерел", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (_: Exception) {
                 mainHandler.post {
-                    android.widget.Toast.makeText(this, "Не вдалося завантажити каталог. Перевір інтернет і спробуй ще раз.", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this, "Помилка оновлення каталогу. Спробуй пізніше.", android.widget.Toast.LENGTH_LONG).show()
                 }
-            } finally {
-                connection?.disconnect()
             }
         }
     }
@@ -263,6 +335,17 @@ class MainActivity : Activity() {
             for (i in 0 until favs.length()) favorites.add(favs.getString(i))
             val autoUrls = JSONArray(prefs.getString("auto_catalog_urls", "[]"))
             for (i in 0 until autoUrls.length()) autoCatalogUrls.add(autoUrls.getString(i))
+            val savedSources = JSONArray(prefs.getString("catalog_sources", "[]"))
+            if (savedSources.length() > 0) {
+                selectedSources.clear()
+                for (i in 0 until savedSources.length()) {
+                    val item = savedSources.getJSONObject(i)
+                    val url = item.optString("url")
+                    val known = CATALOG_SOURCES.find { it.url == url }
+                    if (known != null) selectedSources.add(known)
+                }
+                if (selectedSources.isEmpty()) selectedSources.add(CATALOG_SOURCES.first())
+            }
         } catch (_: Exception) { }
     }
 }
