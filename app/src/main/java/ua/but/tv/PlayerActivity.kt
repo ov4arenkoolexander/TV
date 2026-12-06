@@ -25,13 +25,21 @@ class PlayerActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
             or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+
         val url = intent.getStringExtra(EXTRA_URL)
         val name = intent.getStringExtra(EXTRA_NAME) ?: "Телеканал"
-        if (url.isNullOrBlank()) { finish(); return }
+        if (url.isNullOrBlank()) {
+            finish()
+            return
+        }
 
         val root = FrameLayout(this)
-        val view = PlayerView(this).apply { useController = true; keepScreenOn = true }
+        val view = PlayerView(this).apply {
+            useController = true
+            keepScreenOn = true
+        }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
+
         val label = TextView(this).apply {
             text = name
             textSize = 18f
@@ -40,6 +48,7 @@ class PlayerActivity : Activity() {
             setBackgroundColor(0x99000000.toInt())
         }
         root.addView(label)
+
         val sleepButton = Button(this).apply {
             text = "Таймер сну"
             isFocusable = true
@@ -50,18 +59,33 @@ class PlayerActivity : Activity() {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.END
         ).apply { setMargins(0, 0, 24, 24) })
+
         setContentView(root)
 
-        player = ExoPlayer.Builder(this).build().also { exo ->
+        try {
+            val exo = ExoPlayer.Builder(this).build()
+            player = exo
             view.player = exo
             exo.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    label.text = "$name — не вдалося відтворити потік"
+                    label.text = "$name — потік недоступний або має непідтримуваний формат"
+                    android.widget.Toast.makeText(
+                        this@PlayerActivity,
+                        "Не вдалося відтворити цей канал",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                 }
             })
             exo.setMediaItem(MediaItem.fromUri(url))
             exo.prepare()
             exo.playWhenReady = true
+        } catch (error: Exception) {
+            label.text = "Не вдалося запустити плеєр"
+            android.widget.Toast.makeText(
+                this,
+                "Помилка запуску плеєра: ${error.javaClass.simpleName}",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -93,8 +117,14 @@ class PlayerActivity : Activity() {
     override fun onStop() {
         super.onStop()
         sleepTask?.let { timerHandler.removeCallbacks(it) }
+        sleepTask = null
         player?.release()
         player = null
+    }
+
+    override fun onDestroy() {
+        sleepTask?.let { timerHandler.removeCallbacks(it) }
+        super.onDestroy()
     }
 
     companion object {
