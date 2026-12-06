@@ -83,7 +83,7 @@ object AppUpdater {
                         .setTitle("Оновлення")
                         .setMessage("Не вдалося отримати інформацію про оновлення. Перевір інтернет або спробуй пізніше.")
                         .setPositiveButton("Гаразд", null).show()
-                    !isNewer(activity, info) -> AlertDialog.Builder(activity)
+                    !isNewer(activity, info) -> if (showNoUpdate) AlertDialog.Builder(activity)
                         .setTitle("Оновлення")
                         .setMessage("У тебе встановлена остання доступна версія.")
                         .setPositiveButton("Гаразд", null).show()
