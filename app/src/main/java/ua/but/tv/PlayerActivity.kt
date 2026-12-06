@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -96,7 +98,18 @@ class PlayerActivity : Activity() {
             view.player = exo
             exo.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    channelLabel.text = "${channelNames[currentIndex]}\nПомилка: ${error.errorCodeName} (${error.errorCode})"
+                    val httpError = findHttpStatusError(error)
+                    val detail = if (httpError != null) {
+                        "\nHTTP ${httpError.first}: ${httpError.second}"
+                    } else {
+                        "\n${error.errorCodeName} (${error.errorCode})"
+                    }
+                    channelLabel.text = "${channelNames[currentIndex]}\nНе вдалося відкрити потік.$detail"
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    currentIndex = player?.currentMediaItemIndex?.coerceIn(0, channelNames.lastIndex) ?: currentIndex
+                    channelLabel.text = channelNames[currentIndex]
                 }
             })
             playCurrentChannel()
@@ -108,9 +121,39 @@ class PlayerActivity : Activity() {
     private fun playCurrentChannel() {
         val exo = player ?: return
         channelLabel.text = channelNames[currentIndex]
-        exo.setMediaItem(MediaItem.fromUri(channelUrls[currentIndex]))
+        val items = channelUrls.mapIndexed { index, url ->
+            MediaItem.Builder()
+                .setUri(url)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(channelNames[index]).build())
+                .build()
+        }
+        // Завантажуємо список каналів як плейлист плеєра: кнопки «попередній/наступний»
+        // перемикають телеканали, а не залишаються неактивними.
+        exo.setMediaItems(items, currentIndex, 0L)
         exo.prepare()
         exo.playWhenReady = true
+    }
+
+    private fun findHttpStatusError(error: PlaybackException): Pair<Int, String>? {
+        var cause: Throwable? = error
+        val visited = mutableSetOf<Throwable>()
+        while (cause != null && visited.add(cause)) {
+            if (cause is HttpDataSource.InvalidResponseCodeException) {
+                val reason = when (cause.responseCode) {
+                    401 -> "потрібна авторизація"
+                    403 -> "сервер заборонив доступ"
+                    404 -> "потік не знайдено"
+                    408 -> "сервер не відповів вчасно"
+                    410 -> "потік видалено"
+                    429 -> "забагато запитів, спробуй пізніше"
+                    in 500..599 -> "помилка на сервері каналу"
+                    else -> "сервер повернув помилку"
+                }
+                return cause.responseCode to reason
+            }
+            cause = cause.cause
+        }
+        return null
     }
 
     private fun showPlayerMenu() {
