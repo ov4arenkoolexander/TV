@@ -297,6 +297,19 @@ class MainActivity : Activity() {
         setOnClickListener { action() }
     }
 
+    private fun channelButtonBackground(): android.graphics.drawable.Drawable {
+        fun shape(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 12 * resources.displayMetrics.density
+            setStroke((2 * resources.displayMetrics.density).toInt().coerceAtLeast(1), 0xffb9d9ff.toInt())
+        }
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), shape(0xffffc857.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(0xff8dc7ff.toInt()))
+            addState(intArrayOf(), shape(0xff78b7ff.toInt()))
+        }
+    }
+
     private fun focusableRoundedBackground(): android.graphics.drawable.Drawable {
         fun shape(color: Int) = GradientDrawable().apply {
             setColor(color)
@@ -568,7 +581,9 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(8, 4, 8, 4)
                 background = rounded(0xff17243a.toInt(), 18)
-                isFocusable = true
+                isFocusable = false
+                isClickable = false
+                descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             }
             val status = channelStatus[channel.url]
             row.addView(LinearLayout(this).apply {
@@ -595,9 +610,16 @@ class MainActivity : Activity() {
             row.addView(Button(this).apply {
                 text = if (favorites.contains(channel.url)) "★" else "☆"
                 isAllCaps = false
-                setTextColor(0xffb7c9e8.toInt())
-                background = rounded(0xff263a5a.toInt(), 12)
+                setTextColor(0xfff3f6ff.toInt())
+                background = channelButtonBackground()
                 contentDescription = "Обране"
+                isFocusable = true
+                isFocusableInTouchMode = true
+                isClickable = true
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(8, 0, 8, 0)
+                layoutParams = LinearLayout.LayoutParams(58, 54).apply { marginEnd = 8 }
                 setOnClickListener {
                     if (!favorites.add(channel.url)) favorites.remove(channel.url)
                     saveFavorites()
@@ -607,8 +629,16 @@ class MainActivity : Activity() {
             row.addView(Button(this).apply {
                 text = "Дивитися"
                 isAllCaps = false
+                textSize = 14f
                 setTextColor(0xff071321.toInt())
-                background = rounded(0xff78b7ff.toInt(), 12)
+                background = channelButtonBackground()
+                isFocusable = true
+                isFocusableInTouchMode = true
+                isClickable = true
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(14, 0, 14, 0)
+                layoutParams = LinearLayout.LayoutParams(116, 54)
                 setOnClickListener { launchPlayer(channel) }
             })
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
