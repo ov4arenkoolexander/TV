@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.graphics.drawable.GradientDrawable
 import android.widget.FrameLayout
 import android.webkit.WebView
@@ -66,12 +68,23 @@ class MainActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 210)
         }
-        // Use the current available width: smallestScreenWidthDp stays small on phones even in landscape.
-        val compact = resources.configuration.screenWidthDp < 600
+        // Keep the layout predictable on phones and TVs; system bars are handled with window insets.
+        val rootBaseHorizontal = (16 * resources.displayMetrics.density).toInt()
+        val rootBaseVertical = (14 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(if (compact) 16 else 30, if (compact) 14 else 24, if (compact) 16 else 30, if (compact) 14 else 24)
+            setPadding(rootBaseHorizontal, rootBaseVertical, rootBaseHorizontal, rootBaseVertical)
             setBackgroundColor(0xff0b1020.toInt())
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(
+                rootBaseHorizontal + bars.left,
+                rootBaseVertical + bars.top,
+                rootBaseHorizontal + bars.right,
+                rootBaseVertical + bars.bottom
+            )
+            insets
         }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -94,13 +107,11 @@ class MainActivity : Activity() {
 
         val channelPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val sourceActions = LinearLayout(this).apply {
-            orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
         }
         fun addSourceAction(label: String, action: () -> Unit) {
-            val params = if (compact) {
-                LinearLayout.LayoutParams(-1, 52).apply { bottomMargin = 7 }
-            } else {
-                LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 6 }
+            val params = LinearLayout.LayoutParams(-1, 52).apply {
+                bottomMargin = 7
             }
             sourceActions.addView(actionButton(label, action), params)
         }
@@ -247,12 +258,18 @@ class MainActivity : Activity() {
     private fun weighted() = LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 8 }
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = if (resources.configuration.smallestScreenWidthDp < 600) 13f else 14f
-        minHeight = if (resources.configuration.smallestScreenWidthDp < 600) 46 else 52
+        textSize = 14f
+        minHeight = 48
+        minimumHeight = 48
+        minWidth = 0
+        minimumWidth = 0
         isAllCaps = false
+        gravity = Gravity.CENTER
+        setPadding(12, 0, 12, 0)
         setTextColor(0xffeaf1ff.toInt())
         background = rounded(0xff263a5a.toInt(), 14)
         isFocusable = true
+        isFocusableInTouchMode = true
         setOnClickListener { action() }
     }
 
