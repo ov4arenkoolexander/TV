@@ -3,6 +3,8 @@ name: Android APK
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - "latest.json"
   workflow_dispatch:
 
 permissions:
@@ -70,8 +72,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION_CODE=$(sed -n 's/.*versionCode = \\([0-9]*\\).*/\\1/p' app/build.gradle.kts | head -1)
-          VERSION_NAME=$(sed -n 's/.*versionName = "\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -1)
+          VERSION_CODE=$(grep -Eo 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' app/build.gradle.kts | grep -Eo '[0-9]+' | head -1)
+          VERSION_NAME=$(grep -Eo 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' app/build.gradle.kts | cut -d '"' -f 2 | head -1)
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           test -n "$VERSION_CODE"
