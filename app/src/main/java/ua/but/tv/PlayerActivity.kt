@@ -152,6 +152,41 @@ class PlayerActivity : Activity() {
         }
     }
 
+    // Support channel +/- keys and common Android TV DPAD/page/media keys.
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_CHANNEL_UP,
+                android.view.KeyEvent.KEYCODE_DPAD_UP,
+                android.view.KeyEvent.KEYCODE_PAGE_UP,
+                android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                    switchChannel(-1)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_CHANNEL_DOWN,
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+                android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+                android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                    switchChannel(1)
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun switchChannel(direction: Int) {
+        val exo = player ?: return
+        if (channelUrls.isEmpty()) return
+        val next = (exo.currentMediaItemIndex + direction + channelUrls.size) % channelUrls.size
+        failedChannels.remove(next)
+        retryCounts.remove(next)
+        currentIndex = next
+        channelLabel.text = "Перемикаю на ${channelNames[next]}…"
+        exo.seekTo(next, 0L)
+        exo.playWhenReady = true
+        android.widget.Toast.makeText(this, channelNames[next], android.widget.Toast.LENGTH_SHORT).show()
+    }
     private fun playCurrentChannel() {
         val exo = player ?: return
         channelLabel.text = channelNames[currentIndex]
