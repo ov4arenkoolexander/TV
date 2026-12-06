@@ -39,7 +39,7 @@ class MainActivity : Activity() {
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var previousSystemUiVisibility: Int = 0
 
-    override fun onShowCustomView(view: android.view.View?, callback: WebChromeClient.CustomViewCallback?) {
+    fun onShowCustomView(view: android.view.View?, callback: WebChromeClient.CustomViewCallback?) {
         if (view == null || fullscreenCustomView != null) { callback?.onCustomViewHidden(); return }
         fullscreenCustomView = view
         fullscreenCallback = callback
@@ -57,7 +57,7 @@ class MainActivity : Activity() {
         )
     }
 
-    override fun onHideCustomView() {
+    fun onHideCustomView() {
         val view = fullscreenCustomView ?: return
         (view.parent as? ViewGroup)?.removeView(view)
         fullscreenCustomView = null
