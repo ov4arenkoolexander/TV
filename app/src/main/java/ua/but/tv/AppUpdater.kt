@@ -72,7 +72,7 @@ object AppUpdater {
         return info.versionCode > current
     }
 
-    fun checkAndPrompt(activity: Activity) {
+    fun checkAndPrompt(activity: Activity, showNoUpdate: Boolean = true) {
         android.widget.Toast.makeText(activity, "Перевіряю оновлення…", android.widget.Toast.LENGTH_SHORT).show()
         Executors.newSingleThreadExecutor().execute {
             val info = fetchLatest()
