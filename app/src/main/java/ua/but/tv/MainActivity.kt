@@ -170,9 +170,9 @@ class MainActivity : Activity() {
             sitePage.visibility = if (index == 1) android.view.View.VISIBLE else android.view.View.GONE
             torrentPage.visibility = if (index == 2) android.view.View.VISIBLE else android.view.View.GONE
         }
-        tabs.addView(actionButton("Телеканали") { selectPage(0) }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
-        tabs.addView(actionButton("Фільми із сайтів") { selectPage(1) }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
-        tabs.addView(actionButton("Торенти") { selectPage(2) }, LinearLayout.LayoutParams(0, 48, 1f))
+        tabs.addView(actionButton("Телеканали") { selectPage(0); sourceActions.getChildAt(0)?.requestFocus() }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
+        tabs.addView(actionButton("Фільми із сайтів") { selectPage(1); address.requestFocus() }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
+        tabs.addView(actionButton("Торенти") { selectPage(2); torrentPage.getChildAt(2)?.requestFocus() }, LinearLayout.LayoutParams(0, 48, 1f))
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
         val address = EditText(this).apply {
             hint = "Введи адресу сайту (https://...)"
@@ -267,7 +267,8 @@ class MainActivity : Activity() {
         selectPage(0)
         setContentView(root)
         root.isFocusableInTouchMode = true
-        root.requestFocus()
+        // Start with a visible, usable focus target for Android TV remotes.
+        tabs.getChildAt(0)?.requestFocus()
         renderChannels()
         if (savedInstanceState == null) AppUpdater.checkAndPrompt(this, showNoUpdate = false)
     }
@@ -289,12 +290,24 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER
         setPadding(12, 0, 12, 0)
         setTextColor(0xffeaf1ff.toInt())
-        background = rounded(0xff263a5a.toInt(), 14)
+        background = focusableRoundedBackground()
         isFocusable = true
         isFocusableInTouchMode = true
+        isClickable = true
         setOnClickListener { action() }
     }
 
+    private fun focusableRoundedBackground(): android.graphics.drawable.Drawable {
+        fun shape(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 14 * resources.displayMetrics.density
+        }
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), shape(0xff3988df.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(0xff2e70b8.toInt()))
+            addState(intArrayOf(), shape(0xff263a5a.toInt()))
+        }
+    }
 
     private fun showAppSettings() {
         AlertDialog.Builder(this)
