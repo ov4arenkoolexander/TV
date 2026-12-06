@@ -84,6 +84,7 @@ class MainActivity : Activity() {
         sourceActions.addView(actionButton("Джерела каналів") { chooseCatalogSources() }, sourceParams)
         sourceActions.addView(actionButton("Оновити каталог") { discoverPublicChannels() }, sourceParams)
         sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, sourceParams)
+        sourceActions.addView(actionButton("Перевірити канали") { analyzeChannels() }, sourceParams)
         sourceActions.addView(actionButton("Налаштування") { showAppSettings() }, sourceParams)
         root.addView(sourceActions)
 
@@ -225,6 +226,68 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {
                 mainHandler.post { android.widget.Toast.makeText(this, "Помилка оновлення каталогу. Спробуй пізніше.", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun analyzeChannels() {
+        if (channels.isEmpty()) {
+            android.widget.Toast.makeText(this, "Спочатку завантаж плейлист або каталог.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val snapshot = channels.toList()
+        android.widget.Toast.makeText(this, "Перевіряю ${snapshot.size} каналів. Це може зайняти кілька хвилин…", android.widget.Toast.LENGTH_LONG).show()
+        io.execute {
+            val pool = Executors.newFixedThreadPool(8)
+            try {
+                val results = pool.invokeAll(snapshot.map { channel ->
+                    java.util.concurrent.Callable {
+                        val connection = try {
+                            (URL(channel.url).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 6000
+                                readTimeout = 6000
+                                instanceFollowRedirects = true
+                                requestMethod = "GET"
+                                setRequestProperty("Range", "bytes=0-0")
+                                setRequestProperty("User-Agent", "TV-Android-App/1.2")
+                            }
+                        } catch (_: Exception) { null }
+                        if (connection == null) return@Callable channel to true
+                        val alive = try {
+                            val code = connection.responseCode
+                            // Видаляємо лише явно відсутні ресурси. Тимчасові помилки сервера
+                            // та мережеві тайм-аути залишаємо, щоб не втратити робочий канал.
+                            code != 404 && code != 410
+                        } catch (_: Exception) {
+                            true
+                        } finally {
+                            try { connection.disconnect() } catch (_: Exception) {}
+                        }
+                        channel to alive
+                    }
+                })
+                val checked = results.mapNotNull { try { it.get() } catch (_: Exception) { null } }
+                val deadUrls = checked.filter { !it.second }.map { it.first.url }.toSet()
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    if (deadUrls.isNotEmpty()) {
+                        channels.removeAll { deadUrls.contains(it.url) }
+                        favorites.removeAll { deadUrls.contains(it) }
+                        autoCatalogUrls.removeAll { deadUrls.contains(it) }
+                        saveChannels()
+                        saveFavorites()
+                        getSharedPreferences("tv_app", MODE_PRIVATE).edit()
+                            .putString("auto_catalog_urls", JSONArray(autoCatalogUrls).toString()).apply()
+                    }
+                    renderChannels()
+                    android.widget.Toast.makeText(
+                        this,
+                        "Перевірено: ${checked.size}. Вилучено недоступних (404/410): ${deadUrls.size}. Інші канали залишено.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                pool.shutdownNow()
             }
         }
     }
