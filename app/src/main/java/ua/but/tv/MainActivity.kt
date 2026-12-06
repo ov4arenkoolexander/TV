@@ -57,6 +57,9 @@ class MainActivity : Activity() {
         loadSaved()
         scheduleCatalogRefresh()
         AppUpdater.schedule(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 210)
+        }
         val compact = resources.configuration.smallestScreenWidthDp < 600
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
