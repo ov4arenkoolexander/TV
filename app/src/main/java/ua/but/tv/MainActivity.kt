@@ -399,17 +399,36 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(8, 4, 8, 4)
-                setBackgroundColor(0xff1b293c.toInt())
+                background = rounded(0xff17243a.toInt(), 18)
                 isFocusable = true
             }
-            row.addView(TextView(this).apply {
-                text = "${channel.name}\n${channel.group}"
-                textSize = if (resources.configuration.smallestScreenWidthDp < 600) 15f else 18f
-                setTextColor(-1)
-                setPadding(10, 8, 8, 8)
-            }, LinearLayout.LayoutParams(0, if (resources.configuration.smallestScreenWidthDp < 600) 60 else 66, 1f))
+            val status = channelStatus[channel.url]
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = channel.name
+                    textSize = if (resources.configuration.smallestScreenWidthDp < 600) 15f else 18f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(0xfff3f6ff.toInt())
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = channel.group + (status?.let { "  ·  $it" } ?: "")
+                    textSize = 11f
+                    setTextColor(when {
+                        status == "Працює" -> 0xff78d6a5.toInt()
+                        status == null -> 0xff9aabc4.toInt()
+                        else -> 0xffffbd75.toInt()
+                    })
+                    setPadding(0, 3, 0, 0)
+                })
+                setPadding(12, 8, 8, 8)
+            }, LinearLayout.LayoutParams(0, if (resources.configuration.smallestScreenWidthDp < 600) 66 else 72, 1f))
             row.addView(Button(this).apply {
                 text = if (favorites.contains(channel.url)) "★" else "☆"
+                isAllCaps = false
+                setTextColor(0xffb7c9e8.toInt())
+                background = rounded(0xff263a5a.toInt(), 12)
                 contentDescription = "Обране"
                 setOnClickListener {
                     if (!favorites.add(channel.url)) favorites.remove(channel.url)
@@ -419,6 +438,9 @@ class MainActivity : Activity() {
             })
             row.addView(Button(this).apply {
                 text = "Дивитися"
+                isAllCaps = false
+                setTextColor(0xff071321.toInt())
+                background = rounded(0xff78b7ff.toInt(), 12)
                 setOnClickListener { launchPlayer(channel) }
             })
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
@@ -482,6 +504,8 @@ class MainActivity : Activity() {
             for (i in 0 until favs.length()) favorites.add(favs.getString(i))
             val autoUrls = JSONArray(prefs.getString("auto_catalog_urls", "[]"))
             for (i in 0 until autoUrls.length()) autoCatalogUrls.add(autoUrls.getString(i))
+            val statusJson = JSONObject(prefs.getString("channel_status", "{}"))
+            statusJson.keys().forEach { key -> channelStatus[key] = statusJson.optString(key) }
             val savedSources = JSONArray(prefs.getString("catalog_sources", "[]"))
             if (savedSources.length() > 0) {
                 selectedSources.clear()
