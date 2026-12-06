@@ -68,10 +68,18 @@ class PlayerActivity : Activity() {
             view.player = exo
             exo.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    label.text = "$name — потік недоступний або має непідтримуваний формат"
+                    val cause = generateSequence(error as Throwable?) { it.cause }
+                        .take(5)
+                        .map { throwable ->
+                            val detail = throwable.message?.take(110).orEmpty()
+                            if (detail.isBlank()) throwable.javaClass.simpleName
+                            else "${throwable.javaClass.simpleName}: $detail"
+                        }
+                        .joinToString(" ← ")
+                    label.text = "$name\nПомилка: ${error.errorCodeName} (${error.errorCode})\n$cause"
                     android.widget.Toast.makeText(
                         this@PlayerActivity,
-                        "Не вдалося відтворити цей канал",
+                        "Не вдалося відтворити канал. Код: ${error.errorCodeName}",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
@@ -80,7 +88,7 @@ class PlayerActivity : Activity() {
             exo.prepare()
             exo.playWhenReady = true
         } catch (error: Exception) {
-            label.text = "Не вдалося запустити плеєр"
+            label.text = "Не вдалося запустити плеєр: ${error.javaClass.simpleName}"
             android.widget.Toast.makeText(
                 this,
                 "Помилка запуску плеєра: ${error.javaClass.simpleName}",
