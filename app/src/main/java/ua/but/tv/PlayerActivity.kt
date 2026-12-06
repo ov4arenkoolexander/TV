@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -30,6 +31,9 @@ class PlayerActivity : Activity() {
     private lateinit var channelNames: ArrayList<String>
     private lateinit var channelUrls: ArrayList<String>
     private var currentIndex = 0
+    private val retryCounts = mutableMapOf<Int, Int>()
+    private val failedChannels = mutableSetOf<Int>()
+    private var recoveryTask: Runnable? = null
     private lateinit var audioManager: AudioManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +57,7 @@ class PlayerActivity : Activity() {
         currentIndex = channelUrls.indexOf(firstUrl).takeIf { it >= 0 } ?: 0
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
 
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply { setBackgroundColor(0xff080d18.toInt()) }
         val view = PlayerView(this).apply {
             useController = true
             keepScreenOn = true
@@ -65,12 +69,15 @@ class PlayerActivity : Activity() {
             textSize = 18f
             setTextColor(-1)
             setPadding(18, 12, 18, 12)
-            setBackgroundColor(0x99000000.toInt())
+            background = rounded(0xee111d30.toInt(), 16)
         }
         root.addView(channelLabel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         val menuButton = Button(this).apply {
-            text = "МЕНЮ ПЛЕЄРА"
+            text = "КЕРУВАННЯ"
+            isAllCaps = false
+            setTextColor(0xffedf4ff.toInt())
+            background = rounded(0xff263a5a.toInt(), 14)
             isFocusable = true
             setOnClickListener { showPlayerMenu() }
         }
@@ -82,6 +89,9 @@ class PlayerActivity : Activity() {
 
         val sleepButton = Button(this).apply {
             text = "ТАЙМЕР СНУ"
+            isAllCaps = false
+            setTextColor(0xff071321.toInt())
+            background = rounded(0xff78b7ff.toInt(), 14)
             isFocusable = true
             setOnClickListener { showSleepTimer() }
         }
@@ -99,15 +109,39 @@ class PlayerActivity : Activity() {
             exo.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
                     val httpError = findHttpStatusError(error)
-                    val detail = if (httpError != null) {
-                        "\nHTTP ${httpError.first}: ${httpError.second}"
+                    val code = httpError?.first
+                    val attempt = retryCounts[currentIndex] ?: 0
+                    val permanent = code == 401 || code == 403 || code == 404 || code == 410
+                    val retryLimit = if (code == 429) 3 else 2
+                    val canRetry = !permanent && attempt < retryLimit
+                    if (canRetry) {
+                        val nextAttempt = attempt + 1
+                        retryCounts[currentIndex] = nextAttempt
+                        val delay = if (code == 429) 10000L else if (nextAttempt == 1) 2000L else 5000L
+                        channelLabel.text = "${channelNames[currentIndex]}\nПомилка ${code?.let { "HTTP $it" } ?: error.errorCodeName}. Повторна спроба $nextAttempt/$retryLimit…"
+                        recoveryTask?.let { timerHandler.removeCallbacks(it) }
+                        val task = Runnable {
+                            if (isFinishing || isDestroyed) return@Runnable
+                            player?.seekTo(currentIndex, 0L)
+                            player?.prepare()
+                            player?.playWhenReady = true
+                        }
+                        recoveryTask = task
+                        timerHandler.postDelayed(task, delay)
                     } else {
-                        "\n${error.errorCodeName} (${error.errorCode})"
+                        failedChannels.add(currentIndex)
+                        val reason = httpError?.second ?: error.errorCodeName
+                        channelLabel.text = "${channelNames[currentIndex]}\nНедоступний: $reason. Шукаю інший канал…"
+                        recoveryTask?.let { timerHandler.removeCallbacks(it) }
+                        val task = Runnable { skipToNextAvailable() }
+                        recoveryTask = task
+                        timerHandler.postDelayed(task, 900L)
                     }
-                    channelLabel.text = "${channelNames[currentIndex]}\nНе вдалося відкрити потік.$detail"
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    recoveryTask?.let { timerHandler.removeCallbacks(it) }
+                    recoveryTask = null
                     currentIndex = player?.currentMediaItemIndex?.coerceIn(0, channelNames.lastIndex) ?: currentIndex
                     channelLabel.text = channelNames[currentIndex]
                 }
@@ -132,6 +166,29 @@ class PlayerActivity : Activity() {
         exo.setMediaItems(items, currentIndex, 0L)
         exo.prepare()
         exo.playWhenReady = true
+    }
+
+    private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radiusDp * resources.displayMetrics.density
+    }
+
+    private fun skipToNextAvailable() {
+        val exo = player ?: return
+        if (channelUrls.isEmpty()) return
+        for (step in 1..channelUrls.size) {
+            val candidate = (currentIndex + step) % channelUrls.size
+            if (!failedChannels.contains(candidate)) {
+                currentIndex = candidate
+                channelLabel.text = "Перемикаю на ${channelNames[currentIndex]}…"
+                exo.seekTo(currentIndex, 0L)
+                exo.prepare()
+                exo.playWhenReady = true
+                return
+            }
+        }
+        exo.pause()
+        channelLabel.text = "Не вдалося відкрити канали зі списку.\nПеревір джерела або спробуй пізніше."
     }
 
     private fun findHttpStatusError(error: PlaybackException): Pair<Int, String>? {
@@ -282,12 +339,15 @@ class PlayerActivity : Activity() {
         super.onStop()
         sleepTask?.let { timerHandler.removeCallbacks(it) }
         sleepTask = null
+        recoveryTask?.let { timerHandler.removeCallbacks(it) }
+        recoveryTask = null
         player?.release()
         player = null
     }
 
     override fun onDestroy() {
         sleepTask?.let { timerHandler.removeCallbacks(it) }
+        recoveryTask?.let { timerHandler.removeCallbacks(it) }
         super.onDestroy()
     }
 
