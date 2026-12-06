@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.app.AlertDialog
 import androidx.work.Constraints
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
     private var showFavorites = false
+    private val channelStatus = mutableMapOf<String, String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,44 +65,54 @@ class MainActivity : Activity() {
         val compact = resources.configuration.smallestScreenWidthDp < 600
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(if (compact) 14 else 32, if (compact) 12 else 20, if (compact) 14 else 32, if (compact) 12 else 20)
-            setBackgroundColor(0xff101827.toInt())
+            setPadding(if (compact) 16 else 30, if (compact) 14 else 24, if (compact) 16 else 30, if (compact) 14 else 24)
+            setBackgroundColor(0xff0b1020.toInt())
         }
-        root.addView(TextView(this).apply {
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 18, 20, 18)
+            background = rounded(0xff17243a.toInt(), 24)
+        }
+        hero.addView(TextView(this).apply {
             text = "TV"
             textSize = 34f
-            setTextColor(-1)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xfff4f7ff.toInt())
         })
-        root.addView(TextView(this).apply {
-            text = "Безкоштовні телеканали з легальних відкритих потоків"
+        hero.addView(TextView(this).apply {
+            text = "Твоє телебачення в одному місці"
             textSize = 16f
-            setTextColor(0xffbdc9d9.toInt())
-            setPadding(0, 0, 0, 16)
+            setTextColor(0xffaebbd0.toInt())
+            setPadding(0, 4, 0, 0)
         })
+        root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
+
         val sourceActions = LinearLayout(this).apply {
             orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }
-        val sourceParams = if (compact) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 4 } else weighted()
+        val sourceParams = if (compact) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 7 } else weighted()
         sourceActions.addView(actionButton("Джерела каналів") { chooseCatalogSources() }, sourceParams)
         sourceActions.addView(actionButton("Оновити каталог") { discoverPublicChannels() }, sourceParams)
         sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, sourceParams)
-        sourceActions.addView(actionButton("Перевірити канали") { analyzeChannels() }, sourceParams)
+        sourceActions.addView(actionButton("Аналіз каналів") { analyzeChannels() }, sourceParams)
         sourceActions.addView(actionButton("Налаштування") { showAppSettings() }, sourceParams)
         root.addView(sourceActions)
 
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val filterParams = if (compact) LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 4 } else weighted()
+        val filterParams = if (compact) LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 } else weighted()
         filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, filterParams)
         filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, filterParams)
         filters.addView(actionButton("Історія") { showHistory() }, filterParams)
-        root.addView(filters)
+        root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 })
+
         search = EditText(this).apply {
-            hint = "Пошук каналів"
+            hint = "⌕  Пошук телеканалів"
             setSingleLine(true)
-            textSize = 18f
-            setTextColor(-1)
-            setHintTextColor(0xff9aa9bd.toInt())
-            setBackgroundColor(0xff243247.toInt())
+            textSize = 17f
+            setTextColor(0xfff4f7ff.toInt())
+            setHintTextColor(0xff8998b0.toInt())
+            background = rounded(0xff18243a.toInt(), 16)
+            setPadding(18, 12, 18, 12)
             addTextChangedListener(SimpleTextWatcher { renderChannels() })
         }
         root.addView(search, LinearLayout.LayoutParams(-1, -2).apply {
@@ -121,11 +133,19 @@ class MainActivity : Activity() {
         AppUpdater.checkAndPrompt(this, showNoUpdate = false)
     }
 
-    private fun weighted() = LinearLayout.LayoutParams(0, 58, 1f).apply { marginEnd = 8 }
+    private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radiusDp * resources.displayMetrics.density
+    }
+
+    private fun weighted() = LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 8 }
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = if (resources.configuration.smallestScreenWidthDp < 600) 13f else 15f
-        minHeight = if (resources.configuration.smallestScreenWidthDp < 600) 46 else 54
+        textSize = if (resources.configuration.smallestScreenWidthDp < 600) 13f else 14f
+        minHeight = if (resources.configuration.smallestScreenWidthDp < 600) 46 else 52
+        isAllCaps = false
+        setTextColor(0xffeaf1ff.toInt())
+        background = rounded(0xff263a5a.toInt(), 14)
         isFocusable = true
         setOnClickListener { action() }
     }
@@ -236,53 +256,53 @@ class MainActivity : Activity() {
             return
         }
         val snapshot = channels.toList()
-        android.widget.Toast.makeText(this, "Перевіряю ${snapshot.size} каналів. Це може зайняти кілька хвилин…", android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(this, "Аналізую ${snapshot.size} каналів…", android.widget.Toast.LENGTH_LONG).show()
         io.execute {
             val pool = Executors.newFixedThreadPool(8)
             try {
                 val results = pool.invokeAll(snapshot.map { channel ->
                     java.util.concurrent.Callable {
-                        val connection = try {
-                            (URL(channel.url).openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 6000
-                                readTimeout = 6000
+                        var connection: HttpURLConnection? = null
+                        try {
+                            connection = (URL(channel.url).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 7000
+                                readTimeout = 7000
                                 instanceFollowRedirects = true
                                 requestMethod = "GET"
                                 setRequestProperty("Range", "bytes=0-0")
-                                setRequestProperty("User-Agent", "TV-Android-App/1.2")
+                                setRequestProperty("User-Agent", "Mozilla/5.0 TV-Android-App")
+                                setRequestProperty("Accept", "*/*")
                             }
-                        } catch (_: Exception) { null }
-                        if (connection == null) return@Callable channel to true
-                        val alive = try {
                             val code = connection.responseCode
-                            // Видаляємо лише явно відсутні ресурси. Тимчасові помилки сервера
-                            // та мережеві тайм-аути залишаємо, щоб не втратити робочий канал.
-                            code != 404 && code != 410
+                            val status = when {
+                                code in 200..399 -> "Працює"
+                                code == 401 || code == 403 -> "Заборонено · HTTP $code"
+                                code == 404 || code == 410 -> "Не знайдено · HTTP $code"
+                                code == 429 -> "Забагато запитів · HTTP 429"
+                                code in 500..599 -> "Помилка сервера · HTTP $code"
+                                else -> "HTTP $code"
+                            }
+                            channel.url to status
                         } catch (_: Exception) {
-                            true
+                            channel.url to "Не вдалося перевірити"
                         } finally {
-                            try { connection.disconnect() } catch (_: Exception) {}
+                            try { connection?.disconnect() } catch (_: Exception) {}
                         }
-                        channel to alive
                     }
                 })
-                val checked = results.mapNotNull { try { it.get() } catch (_: Exception) { null } }
-                val deadUrls = checked.filter { !it.second }.map { it.first.url }.toSet()
+                val checked = results.mapNotNull { try { it.get() } catch (_: Exception) { null } }.toMap()
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
-                    if (deadUrls.isNotEmpty()) {
-                        channels.removeAll { deadUrls.contains(it.url) }
-                        favorites.removeAll { deadUrls.contains(it) }
-                        autoCatalogUrls.removeAll { deadUrls.contains(it) }
-                        saveChannels()
-                        saveFavorites()
-                        getSharedPreferences("tv_app", MODE_PRIVATE).edit()
-                            .putString("auto_catalog_urls", JSONArray(autoCatalogUrls).toString()).apply()
-                    }
+                    channelStatus.putAll(checked)
+                    saveChannelStatus()
                     renderChannels()
+                    val working = checked.values.count { it == "Працює" }
+                    val blocked = checked.values.count { it.startsWith("Заборонено") }
+                    val server = checked.values.count { it.startsWith("Помилка сервера") }
+                    val missing = checked.values.count { it.startsWith("Не знайдено") }
                     android.widget.Toast.makeText(
                         this,
-                        "Перевірено: ${checked.size}. Вилучено недоступних (404/410): ${deadUrls.size}. Інші канали залишено.",
+                        "Аналіз завершено: працює $working · 403 $blocked · помилки сервера $server · відсутні $missing. Канали не видалено.",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
@@ -290,6 +310,12 @@ class MainActivity : Activity() {
                 pool.shutdownNow()
             }
         }
+    }
+
+    private fun saveChannelStatus() {
+        val json = JSONObject()
+        channelStatus.forEach { (url, status) -> json.put(url, status) }
+        getSharedPreferences("tv_app", MODE_PRIVATE).edit().putString("channel_status", json.toString()).apply()
     }
 
     private fun choosePlaylist() {
