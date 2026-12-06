@@ -66,7 +66,8 @@ class MainActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 210)
         }
-        val compact = resources.configuration.smallestScreenWidthDp < 600
+        // Use the current available width: smallestScreenWidthDp stays small on phones even in landscape.
+        val compact = resources.configuration.screenWidthDp < 600
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(if (compact) 16 else 30, if (compact) 14 else 24, if (compact) 16 else 30, if (compact) 14 else 24)
@@ -95,19 +96,25 @@ class MainActivity : Activity() {
         val sourceActions = LinearLayout(this).apply {
             orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }
-        val sourceParams = if (compact) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 7 } else weighted()
-        sourceActions.addView(actionButton("Джерела каналів") { chooseCatalogSources() }, sourceParams)
-        sourceActions.addView(actionButton("Оновити каталог") { discoverPublicChannels() }, sourceParams)
-        sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, sourceParams)
-        sourceActions.addView(actionButton("Аналіз каналів") { analyzeChannels() }, sourceParams)
-        sourceActions.addView(actionButton("Налаштування") { showAppSettings() }, sourceParams)
+        fun addSourceAction(label: String, action: () -> Unit) {
+            val params = if (compact) {
+                LinearLayout.LayoutParams(-1, 52).apply { bottomMargin = 7 }
+            } else {
+                LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 6 }
+            }
+            sourceActions.addView(actionButton(label, action), params)
+        }
+        addSourceAction("Джерела каналів") { chooseCatalogSources() }
+        addSourceAction("Оновити каталог") { discoverPublicChannels() }
+        addSourceAction("Додати M3U") { choosePlaylist() }
+        addSourceAction("Аналіз каналів") { analyzeChannels() }
+        addSourceAction("Налаштування") { showAppSettings() }
         channelPage.addView(sourceActions)
 
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val filterParams = if (compact) LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 } else weighted()
-        filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, filterParams)
-        filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, filterParams)
-        filters.addView(actionButton("Історія") { showHistory() }, filterParams)
+        filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
+        filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
+        filters.addView(actionButton("Історія") { showHistory() }, LinearLayout.LayoutParams(0, 48, 1f))
         channelPage.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 })
 
         search = EditText(this).apply {
