@@ -46,10 +46,15 @@ object AppUpdater {
     fun fetchLatest(): TvUpdateInfo? {
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
+            // Cache-bust GitHub Raw so devices never compare against stale update metadata.
+            val freshUrl = "$LATEST_URL?check=" + System.currentTimeMillis()
+            connection = (URL(freshUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 12000
                 readTimeout = 12000
+                useCaches = false
                 setRequestProperty("User-Agent", "TV-Android-App")
+                setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                setRequestProperty("Pragma", "no-cache")
             }
             if (connection.responseCode !in 200..299) return null
             val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
