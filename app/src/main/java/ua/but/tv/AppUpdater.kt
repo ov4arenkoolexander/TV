@@ -71,10 +71,29 @@ object AppUpdater {
         }
     }
 
+    private fun compareVersionNames(remote: String, current: String): Int {
+        val remoteParts = remote.split(".", "-", "+").map { it.toLongOrNull() ?: 0L }
+        val currentParts = current.split(".", "-", "+").map { it.toLongOrNull() ?: 0L }
+        val count = maxOf(remoteParts.size, currentParts.size)
+        for (i in 0 until count) {
+            val a = remoteParts.getOrElse(i) { 0L }
+            val b = currentParts.getOrElse(i) { 0L }
+            if (a != b) return a.compareTo(b)
+        }
+        return 0
+    }
+
     fun isNewer(context: Context, info: TvUpdateInfo): Boolean {
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-        val current = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
-        return info.versionCode > current
+        val currentCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+        val codeIsNewer = info.versionCode > currentCode
+        val nameIsNewer = compareVersionNames(
+            info.versionName,
+            packageInfo.versionName ?: "0"
+        ) > 0
+        // Compare both fields: this also recovers if a previous APK was published
+        // with a mismatched versionCode/versionName pair.
+        return codeIsNewer || nameIsNewer
     }
 
     fun checkAndPrompt(activity: Activity, showNoUpdate: Boolean = true) {
