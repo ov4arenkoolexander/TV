@@ -150,6 +150,12 @@ class MainActivity : Activity() {
             setPadding(14, 10, 14, 10)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
         }
+        val siteStatus = TextView(this).apply {
+            text = "Введи адресу сайту. Сумісність відео залежить від самого сайту."
+            textSize = 12f
+            setTextColor(0xff9aabc4.toInt())
+            setPadding(4, 6, 4, 6)
+        }
         val browser = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -169,12 +175,6 @@ class MainActivity : Activity() {
                 }
             }
             setBackgroundColor(0xff080d18.toInt())
-        }
-        val siteStatus = TextView(this).apply {
-            text = "Введи адресу сайту. Сумісність відео залежить від самого сайту."
-            textSize = 12f
-            setTextColor(0xff9aabc4.toInt())
-            setPadding(4, 6, 4, 6)
         }
         fun openEnteredSite() {
             var target = address.text.toString().trim()
