@@ -86,25 +86,6 @@ class MainActivity : Activity() {
             )
             insets
         }
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 18)
-            background = rounded(0xff17243a.toInt(), 24)
-        }
-        hero.addView(TextView(this).apply {
-            text = "TV"
-            textSize = 34f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xfff4f7ff.toInt())
-        })
-        hero.addView(TextView(this).apply {
-            text = "Твоє телебачення в одному місці"
-            textSize = 16f
-            setTextColor(0xffaebbd0.toInt())
-            setPadding(0, 4, 0, 0)
-        })
-        root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
-
         val channelPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val sourceActions = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
