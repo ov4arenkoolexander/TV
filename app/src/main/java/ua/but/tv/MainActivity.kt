@@ -8,6 +8,10 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.graphics.drawable.GradientDrawable
+import android.widget.FrameLayout
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
 import android.widget.Button
 import android.app.AlertDialog
 import androidx.work.Constraints
@@ -58,7 +62,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         loadSaved()
         scheduleCatalogRefresh()
-        AppUpdater.schedule(this)
+        WorkManager.getInstance(this).cancelUniqueWork("tv_app_update_check")
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 210)
         }
@@ -87,6 +91,7 @@ class MainActivity : Activity() {
         })
         root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
 
+        val channelPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val sourceActions = LinearLayout(this).apply {
             orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }
@@ -96,14 +101,14 @@ class MainActivity : Activity() {
         sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, sourceParams)
         sourceActions.addView(actionButton("Аналіз каналів") { analyzeChannels() }, sourceParams)
         sourceActions.addView(actionButton("Налаштування") { showAppSettings() }, sourceParams)
-        root.addView(sourceActions)
+        channelPage.addView(sourceActions)
 
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val filterParams = if (compact) LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 } else weighted()
         filters.addView(actionButton("Усі канали") { showFavorites = false; renderChannels() }, filterParams)
         filters.addView(actionButton("Обране") { showFavorites = true; renderChannels() }, filterParams)
         filters.addView(actionButton("Історія") { showHistory() }, filterParams)
-        root.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 })
+        channelPage.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 })
 
         search = EditText(this).apply {
             hint = "⌕  Пошук телеканалів"
@@ -115,22 +120,56 @@ class MainActivity : Activity() {
             setPadding(18, 12, 18, 12)
             addTextChangedListener(SimpleTextWatcher { renderChannels() })
         }
-        root.addView(search, LinearLayout.LayoutParams(-1, -2).apply {
+        channelPage.addView(search, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = 12; bottomMargin = 12
         })
         val scroll = ScrollView(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(list)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        channelPage.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val pages = FrameLayout(this)
+        val sitePage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 12, 8, 8) }
+        val torrentPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 24, 20, 20); background = rounded(0xff111d30.toInt(), 20) }
+        fun selectPage(index: Int) {
+            channelPage.visibility = if (index == 0) android.view.View.VISIBLE else android.view.View.GONE
+            sitePage.visibility = if (index == 1) android.view.View.VISIBLE else android.view.View.GONE
+            torrentPage.visibility = if (index == 2) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        tabs.addView(actionButton("Телеканали") { selectPage(0) }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
+        tabs.addView(actionButton("Фільми із сайтів") { selectPage(1) }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
+        tabs.addView(actionButton("Торенти") { selectPage(2) }, LinearLayout.LayoutParams(0, 48, 1f))
+        root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        val address = EditText(this).apply { hint = "Адреса легального відеосайту"; setSingleLine(true); textSize = 15f; setTextColor(0xfff4f7ff.toInt()); setHintTextColor(0xff8998b0.toInt()); background = rounded(0xff18243a.toInt(), 14); setPadding(14, 10, 14, 10) }
+        val browser = WebView(this).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mediaPlaybackRequiresUserGesture = true; webViewClient = WebViewClient(); webChromeClient = WebChromeClient(); setBackgroundColor(0xff080d18.toInt()) }
+        val browserActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        browserActions.addView(address, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 8 })
+        browserActions.addView(actionButton("Відкрити") {
+            var target = address.text.toString().trim()
+            if (target.isNotBlank()) {
+                if (!target.startsWith("https://") && !target.startsWith("http://")) target = "https://" + target
+                browser.loadUrl(target)
+            }
+        }, LinearLayout.LayoutParams(-2, 52))
+        sitePage.addView(browserActions)
+        sitePage.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 10 })
+        torrentPage.addView(TextView(this).apply { text = "Перегляд через торенти"; textSize = 23f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xfff4f7ff.toInt()) })
+        torrentPage.addView(TextView(this).apply { text = "Окремий P2P-розділ призначений для фільмів, які правовласники дозволили поширювати через торенти. Використовуй лише легальні джерела."; textSize = 16f; setTextColor(0xffaebbd0.toInt()); setPadding(0, 12, 0, 16) })
+        torrentPage.addView(actionButton("Вибрати .torrent-файл") {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/x-bittorrent", "application/octet-stream")) }
+            startActivityForResult(pick, 303)
+        }, LinearLayout.LayoutParams(-1, 52))
+        torrentPage.addView(TextView(this).apply { text = "Вбудований P2P-рушій для відтворення ще не підключено."; textSize = 13f; setTextColor(0xff8998b0.toInt()); setPadding(0, 14, 0, 0) })
+        pages.addView(channelPage, FrameLayout.LayoutParams(-1, -1))
+        pages.addView(sitePage, FrameLayout.LayoutParams(-1, -1))
+        pages.addView(torrentPage, FrameLayout.LayoutParams(-1, -1))
+        root.addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+        selectPage(0)
         setContentView(root)
         root.isFocusableInTouchMode = true
         root.requestFocus()
         renderChannels()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        AppUpdater.checkAndPrompt(this, showNoUpdate = false)
+        if (savedInstanceState == null) AppUpdater.checkAndPrompt(this, showNoUpdate = false)
     }
 
     private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
