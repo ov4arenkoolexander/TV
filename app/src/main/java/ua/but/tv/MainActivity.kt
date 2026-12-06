@@ -35,6 +35,41 @@ import java.util.concurrent.Executors
 data class TvChannel(val name: String, val url: String, val group: String = "Інші")
 
 class MainActivity : Activity() {
+    private var fullscreenCustomView: android.view.View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var previousSystemUiVisibility: Int = 0
+
+    override fun onShowCustomView(view: android.view.View?, callback: WebChromeClient.CustomViewCallback?) {
+        if (view == null || fullscreenCustomView != null) { callback?.onCustomViewHidden(); return }
+        fullscreenCustomView = view
+        fullscreenCallback = callback
+        previousSystemUiVisibility = window.decorView.systemUiVisibility
+        val decor = window.decorView as FrameLayout
+        (view.parent as? ViewGroup)?.removeView(view)
+        decor.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        window.decorView.systemUiVisibility = (
+            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        )
+    }
+
+    override fun onHideCustomView() {
+        val view = fullscreenCustomView ?: return
+        (view.parent as? ViewGroup)?.removeView(view)
+        fullscreenCustomView = null
+        fullscreenCallback?.onCustomViewHidden()
+        fullscreenCallback = null
+        window.decorView.systemUiVisibility = previousSystemUiVisibility
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onBackPressed() {
+        if (fullscreenCustomView != null) onHideCustomView() else super.onBackPressed()
+    }
     companion object {
         private val CATALOG_SOURCES = listOf(
             CatalogSource("Україна", "https://iptv-org.github.io/iptv/countries/ua.m3u"),
@@ -171,6 +206,12 @@ class MainActivity : Activity() {
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     siteStatus.text = if (newProgress < 100) "Завантаження сайту: $newProgress%" else view?.title ?: "Сайт готовий"
+                }
+                override fun onShowCustomView(view: android.view.View?, callback: CustomViewCallback?) {
+                    this@MainActivity.onShowCustomView(view, callback)
+                }
+                override fun onHideCustomView() {
+                    this@MainActivity.onHideCustomView()
                 }
             }
             setBackgroundColor(0xff080d18.toInt())
