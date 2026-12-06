@@ -140,19 +140,68 @@ class MainActivity : Activity() {
         tabs.addView(actionButton("Фільми із сайтів") { selectPage(1) }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
         tabs.addView(actionButton("Торенти") { selectPage(2) }, LinearLayout.LayoutParams(0, 48, 1f))
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
-        val address = EditText(this).apply { hint = "Адреса легального відеосайту"; setSingleLine(true); textSize = 15f; setTextColor(0xfff4f7ff.toInt()); setHintTextColor(0xff8998b0.toInt()); background = rounded(0xff18243a.toInt(), 14); setPadding(14, 10, 14, 10) }
-        val browser = WebView(this).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mediaPlaybackRequiresUserGesture = true; webViewClient = WebViewClient(); webChromeClient = WebChromeClient(); setBackgroundColor(0xff080d18.toInt()) }
+        val address = EditText(this).apply {
+            hint = "Введи адресу сайту (https://...)"
+            setSingleLine(true)
+            textSize = 15f
+            setTextColor(0xfff4f7ff.toInt())
+            setHintTextColor(0xff8998b0.toInt())
+            background = rounded(0xff18243a.toInt(), 14)
+            setPadding(14, 10, 14, 10)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
+        }
+        val browser = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            isFocusable = true
+            isFocusableInTouchMode = true
+            webViewClient = WebViewClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    siteStatus.text = if (newProgress < 100) "Завантаження сайту: $newProgress%" else view?.title ?: "Сайт готовий"
+                }
+            }
+            setBackgroundColor(0xff080d18.toInt())
+        }
+        val siteStatus = TextView(this).apply {
+            text = "Введи адресу сайту. Сумісність відео залежить від самого сайту."
+            textSize = 12f
+            setTextColor(0xff9aabc4.toInt())
+            setPadding(4, 6, 4, 6)
+        }
+        fun openEnteredSite() {
+            var target = address.text.toString().trim()
+            if (target.isBlank()) return
+            if (!target.startsWith("https://") && !target.startsWith("http://")) target = "https://$target"
+            address.setText(target)
+            browser.loadUrl(target)
+            browser.requestFocus()
+        }
+        address.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO) {
+                openEnteredSite()
+                true
+            } else false
+        }
         val browserActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         browserActions.addView(address, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 8 })
-        browserActions.addView(actionButton("Відкрити") {
-            var target = address.text.toString().trim()
-            if (target.isNotBlank()) {
-                if (!target.startsWith("https://") && !target.startsWith("http://")) target = "https://" + target
-                browser.loadUrl(target)
-            }
-        }, LinearLayout.LayoutParams(-2, 52))
+        browserActions.addView(actionButton("Перейти") { openEnteredSite() }, LinearLayout.LayoutParams(-2, 52))
         sitePage.addView(browserActions)
-        sitePage.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 10 })
+        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        navigation.addView(actionButton("Назад") { if (browser.canGoBack()) browser.goBack() }, LinearLayout.LayoutParams(0, 46, 1f).apply { marginEnd = 5 })
+        navigation.addView(actionButton("Вперед") { if (browser.canGoForward()) browser.goForward() }, LinearLayout.LayoutParams(0, 46, 1f).apply { marginEnd = 5 })
+        navigation.addView(actionButton("Оновити") { browser.reload() }, LinearLayout.LayoutParams(0, 46, 1f).apply { marginEnd = 5 })
+        navigation.addView(actionButton("Додому") { browser.loadUrl("https://archive.org/") }, LinearLayout.LayoutParams(0, 46, 1f))
+        sitePage.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6 })
+        sitePage.addView(siteStatus)
+        sitePage.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 6 })
         torrentPage.addView(TextView(this).apply { text = "Перегляд через торенти"; textSize = 23f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xfff4f7ff.toInt()) })
         torrentPage.addView(TextView(this).apply { text = "Окремий P2P-розділ призначений для фільмів, які правовласники дозволили поширювати через торенти. Використовуй лише легальні джерела."; textSize = 16f; setTextColor(0xffaebbd0.toInt()); setPadding(0, 12, 0, 16) })
         torrentPage.addView(actionButton("Відкрити .torrent-файл") {
