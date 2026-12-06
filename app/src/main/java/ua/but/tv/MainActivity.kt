@@ -138,7 +138,7 @@ class MainActivity : Activity() {
                     0 -> AppUpdater.checkAndPrompt(this)
                     1 -> AlertDialog.Builder(this)
                         .setTitle("TV")
-                        .setMessage("Версія ${BuildConfig.VERSION_NAME}\nБезкоштовний перегляд відкритих телеканалів.")
+                        .setMessage("Версія ${packageManager.getPackageInfo(packageName, 0).versionName}\nБезкоштовний перегляд відкритих телеканалів.")
                         .setPositiveButton("Гаразд", null)
                         .show()
                 }
