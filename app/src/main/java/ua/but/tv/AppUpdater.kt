@@ -30,7 +30,7 @@ data class TvUpdateInfo(
 )
 
 object AppUpdater {
-    private const val LATEST_URL = "https://raw.githubusercontent.com/ov4arenkoolexander/TV-updates/main/latest.json"
+    private const val LATEST_URL = "https://raw.githubusercontent.com/ov4arenkoolexander/TV/main/latest.json"
     private const val CHANNEL_ID = "tv_app_updates"
 
     fun schedule(context: Context) {
