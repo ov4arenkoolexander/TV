@@ -67,9 +67,8 @@ object AppUpdater {
     }
 
     fun isNewer(context: Context, info: TvUpdateInfo): Boolean {
-        val current = if (Build.VERSION.SDK_INT >= 28)
-            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-        else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val current = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
         return info.versionCode > current
     }
 
@@ -117,7 +116,7 @@ object AppUpdater {
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 val sessionId = installer.createSession(params)
                 installer.openSession(sessionId).use { session ->
-                    session.openWrite("base.apk", 0, connection.contentLengthLong).use { output ->
+                    session.openWrite("base.apk", 0, -1L).use { output ->
                         connection.inputStream.use { input -> input.copyTo(output) }
                         session.fsync(output)
                     }
