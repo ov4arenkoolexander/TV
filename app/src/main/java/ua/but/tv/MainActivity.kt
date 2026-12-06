@@ -56,6 +56,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         loadSaved()
         scheduleCatalogRefresh()
+        AppUpdater.schedule(this)
         val compact = resources.configuration.smallestScreenWidthDp < 600
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -80,6 +81,7 @@ class MainActivity : Activity() {
         sourceActions.addView(actionButton("Джерела каналів") { chooseCatalogSources() }, sourceParams)
         sourceActions.addView(actionButton("Оновити каталог") { discoverPublicChannels() }, sourceParams)
         sourceActions.addView(actionButton("Додати M3U") { choosePlaylist() }, sourceParams)
+        sourceActions.addView(actionButton("Налаштування") { showAppSettings() }, sourceParams)
         root.addView(sourceActions)
 
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -117,6 +119,24 @@ class MainActivity : Activity() {
         minHeight = if (resources.configuration.smallestScreenWidthDp < 600) 46 else 54
         isFocusable = true
         setOnClickListener { action() }
+    }
+
+
+    private fun showAppSettings() {
+        AlertDialog.Builder(this)
+            .setTitle("Налаштування застосунку")
+            .setItems(arrayOf("Перевірити оновлення", "Про застосунок")) { _, which ->
+                when (which) {
+                    0 -> AppUpdater.checkAndPrompt(this)
+                    1 -> AlertDialog.Builder(this)
+                        .setTitle("TV")
+                        .setMessage("Версія ${BuildConfig.VERSION_NAME}\nБезкоштовний перегляд відкритих телеканалів.")
+                        .setPositiveButton("Гаразд", null)
+                        .show()
+                }
+            }
+            .setNegativeButton("Закрити", null)
+            .show()
     }
 
     private fun chooseCatalogSources() {
