@@ -20,8 +20,8 @@ android {
         applicationId = "ua.but.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.2.2"
+        versionCode = 8
+        versionName = "1.2.3"
     }
 
     signingConfigs {
