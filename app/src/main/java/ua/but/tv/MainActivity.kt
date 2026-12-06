@@ -141,24 +141,15 @@ class MainActivity : Activity() {
     }
 
     private fun scheduleCatalogRefresh() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-        val request = PeriodicWorkRequestBuilder<CatalogRefreshWorker>(24, TimeUnit.HOURS)
-            .setConstraints(constraints)
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "tv_catalog_refresh",
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val request = PeriodicWorkRequestBuilder<CatalogRefreshWorker>(24, TimeUnit.HOURS).setConstraints(constraints).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork("tv_catalog_refresh", ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
     private fun saveSelectedSources() {
         val array = JSONArray()
         selectedSources.forEach { array.put(JSONObject().put("label", it.label).put("url", it.url)) }
-        getSharedPreferences("tv_app", MODE_PRIVATE).edit()
-            .putString("catalog_sources", array.toString()).apply()
+        getSharedPreferences("tv_app", MODE_PRIVATE).edit().putString("catalog_sources", array.toString()).apply()
     }
 
     private fun discoverPublicChannels() {
@@ -183,9 +174,7 @@ class MainActivity : Activity() {
                             found.addAll(parseM3u(playlist))
                             successfulSources++
                         }
-                    } finally {
-                        connection?.disconnect()
-                    }
+                    } finally { connection?.disconnect() }
                 }
                 val unique = found.distinctBy { it.url }
                 mainHandler.post {
@@ -200,17 +189,14 @@ class MainActivity : Activity() {
                         favorites.retainAll(channels.map { it.url }.toSet())
                         saveChannels()
                         saveFavorites()
-                        getSharedPreferences("tv_app", MODE_PRIVATE).edit()
-                            .putString("auto_catalog_urls", JSONArray(autoCatalogUrls).toString()).apply()
+                        getSharedPreferences("tv_app", MODE_PRIVATE).edit().putString("auto_catalog_urls", JSONArray(autoCatalogUrls).toString()).apply()
                         showFavorites = false
                         renderChannels()
                         android.widget.Toast.makeText(this, "Каталог оновлено: ${unique.size} каналів із ${successfulSources} джерел", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (_: Exception) {
-                mainHandler.post {
-                    android.widget.Toast.makeText(this, "Помилка оновлення каталогу. Спробуй пізніше.", android.widget.Toast.LENGTH_LONG).show()
-                }
+                mainHandler.post { android.widget.Toast.makeText(this, "Помилка оновлення каталогу. Спробуй пізніше.", android.widget.Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -263,6 +249,16 @@ class MainActivity : Activity() {
         return output
     }
 
+    private fun launchPlayer(channel: TvChannel) {
+        saveToHistory(channel)
+        val intent = Intent(this, PlayerActivity::class.java)
+            .putExtra(PlayerActivity.EXTRA_URL, channel.url)
+            .putExtra(PlayerActivity.EXTRA_NAME, channel.name)
+            .putStringArrayListExtra(PlayerActivity.EXTRA_CHANNEL_NAMES, ArrayList(channels.map { it.name }))
+            .putStringArrayListExtra(PlayerActivity.EXTRA_CHANNEL_URLS, ArrayList(channels.map { it.url }))
+        startActivity(intent)
+    }
+
     private fun renderChannels() {
         if (!::list.isInitialized) return
         list.removeAllViews()
@@ -306,12 +302,7 @@ class MainActivity : Activity() {
             })
             row.addView(Button(this).apply {
                 text = "Дивитися"
-                setOnClickListener {
-                    saveToHistory(channel)
-                    startActivity(Intent(this@MainActivity, PlayerActivity::class.java)
-                        .putExtra(PlayerActivity.EXTRA_URL, channel.url)
-                        .putExtra(PlayerActivity.EXTRA_NAME, channel.name))
-                }
+                setOnClickListener { launchPlayer(channel) }
             })
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         }
@@ -338,18 +329,13 @@ class MainActivity : Activity() {
             return
         }
         val entries = (0 until history.length()).map { history.getJSONObject(it) }
-        AlertDialog.Builder(this)
-            .setTitle("Нещодавно переглянуті")
+        AlertDialog.Builder(this).setTitle("Нещодавно переглянуті")
             .setItems(entries.map { it.optString("name", "Телеканал") }.toTypedArray()) { _, which ->
                 val item = entries[which]
                 val url = item.optString("url")
                 val name = item.optString("name", "Телеканал")
-                startActivity(Intent(this, PlayerActivity::class.java)
-                    .putExtra(PlayerActivity.EXTRA_URL, url)
-                    .putExtra(PlayerActivity.EXTRA_NAME, name))
-            }
-            .setNegativeButton("Закрити", null)
-            .show()
+                launchPlayer(TvChannel(name, url))
+            }.setNegativeButton("Закрити", null).show()
     }
 
     override fun onDestroy() {
