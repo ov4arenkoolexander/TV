@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TV_RELEASE_SIGNING_CONFIGURED: ${{ secrets.TV_KEYSTORE_BASE64 != '' && secrets.TV_KEYSTORE_PASSWORD != '' && secrets.TV_KEY_ALIAS != '' && secrets.TV_KEY_PASSWORD != '' }}
+      TV_UPDATES_PUBLISH_CONFIGURED: ${{ secrets.TV_UPDATES_TOKEN != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,3 +63,29 @@ jobs:
           name: TV-release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Checkout public updates repository
+        if: env.TV_RELEASE_SIGNING_CONFIGURED == 'true' && env.TV_UPDATES_PUBLISH_CONFIGURED == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ov4arenkoolexander/TV-updates
+          token: ${{ secrets.TV_UPDATES_TOKEN }}
+          path: updates-repo
+
+      - name: Publish APK and update metadata
+        if: env.TV_RELEASE_SIGNING_CONFIGURED == 'true' && env.TV_UPDATES_PUBLISH_CONFIGURED == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TV_UPDATES_TOKEN }}
+        run: |
+          VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -1)
+          VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          gh release create "v$VERSION_NAME" "$APK" --repo ov4arenkoolexander/TV-updates --title "TV $VERSION_NAME" --notes "Оновлення застосунку TV"
+          printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "https://github.com/ov4arenkoolexander/TV-updates/releases/download/v%s/app-release.apk",\n  "changelog": "Оновлення застосунку TV. Перевірка оновлень у налаштуваннях."\n}\n' "$VERSION_CODE" "$VERSION_NAME" "$VERSION_NAME" > updates-repo/latest.json
+          cd updates-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest.json
+          git commit -m "Publish TV $VERSION_NAME update metadata"
+          git push
