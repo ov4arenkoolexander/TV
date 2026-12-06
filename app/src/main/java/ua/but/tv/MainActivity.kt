@@ -171,7 +171,7 @@ class MainActivity : Activity() {
             torrentPage.visibility = if (index == 2) android.view.View.VISIBLE else android.view.View.GONE
         }
         tabs.addView(actionButton("Телеканали") { selectPage(0); sourceActions.getChildAt(0)?.requestFocus() }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
-        tabs.addView(actionButton("Фільми із сайтів") { selectPage(1); address.requestFocus() }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
+        tabs.addView(actionButton("Фільми із сайтів") { selectPage(1); sitePage.getChildAt(0)?.requestFocus() }, LinearLayout.LayoutParams(0, 48, 1f).apply { marginEnd = 5 })
         tabs.addView(actionButton("Торенти") { selectPage(2); torrentPage.getChildAt(2)?.requestFocus() }, LinearLayout.LayoutParams(0, 48, 1f))
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
         val address = EditText(this).apply {
