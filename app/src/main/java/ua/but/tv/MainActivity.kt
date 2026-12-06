@@ -115,6 +115,11 @@ class MainActivity : Activity() {
         renderChannels()
     }
 
+    override fun onResume() {
+        super.onResume()
+        AppUpdater.checkAndPrompt(this, showNoUpdate = false)
+    }
+
     private fun weighted() = LinearLayout.LayoutParams(0, 58, 1f).apply { marginEnd = 8 }
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
