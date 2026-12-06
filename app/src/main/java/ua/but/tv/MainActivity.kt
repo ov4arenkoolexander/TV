@@ -155,11 +155,22 @@ class MainActivity : Activity() {
         sitePage.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 10 })
         torrentPage.addView(TextView(this).apply { text = "Перегляд через торенти"; textSize = 23f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xfff4f7ff.toInt()) })
         torrentPage.addView(TextView(this).apply { text = "Окремий P2P-розділ призначений для фільмів, які правовласники дозволили поширювати через торенти. Використовуй лише легальні джерела."; textSize = 16f; setTextColor(0xffaebbd0.toInt()); setPadding(0, 12, 0, 16) })
-        torrentPage.addView(actionButton("Вибрати .torrent-файл") {
+        torrentPage.addView(actionButton("Відкрити .torrent-файл") {
             val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/x-bittorrent", "application/octet-stream")) }
             startActivityForResult(pick, 303)
         }, LinearLayout.LayoutParams(-1, 52))
-        torrentPage.addView(TextView(this).apply { text = "Вбудований P2P-рушій для відтворення ще не підключено."; textSize = 13f; setTextColor(0xff8998b0.toInt()); setPadding(0, 14, 0, 0) })
+        torrentPage.addView(actionButton("Відкрити magnet-посилання") {
+            val field = EditText(this).apply { hint = "magnet:?xt=..." }
+            AlertDialog.Builder(this).setTitle("Magnet-посилання").setView(field)
+                .setPositiveButton("Відкрити") { _, _ ->
+                    val link = field.text.toString().trim()
+                    if (link.startsWith("magnet:?")) {
+                        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
+                        catch (_: Exception) { android.widget.Toast.makeText(this, "Не знайдено сумісного торрент-застосунку.", android.widget.Toast.LENGTH_LONG).show() }
+                    } else android.widget.Toast.makeText(this, "Перевір magnet-посилання.", android.widget.Toast.LENGTH_SHORT).show()
+                }.setNegativeButton("Скасувати", null).show()
+        }, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 8 })
+        torrentPage.addView(TextView(this).apply { text = "Торент-файл або magnet відкривається у встановленому сумісному застосунку. Використовуй лише матеріали, поширення яких дозволене правовласником."; textSize = 13f; setTextColor(0xff8998b0.toInt()); setPadding(0, 14, 0, 0) })
         pages.addView(channelPage, FrameLayout.LayoutParams(-1, -1))
         pages.addView(sitePage, FrameLayout.LayoutParams(-1, -1))
         pages.addView(torrentPage, FrameLayout.LayoutParams(-1, -1))
@@ -369,6 +380,16 @@ class MainActivity : Activity() {
     @Deprecated("Document picker compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 303 && resultCode == RESULT_OK) {
+            val torrentUri = data?.data ?: return
+            val openTorrent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(torrentUri, "application/x-bittorrent")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try { startActivity(Intent.createChooser(openTorrent, "Відкрити торрент-клієнтом")) }
+            catch (_: Exception) { android.widget.Toast.makeText(this, "Не знайдено сумісного торрент-застосунку.", android.widget.Toast.LENGTH_LONG).show() }
+            return
+        }
         if (requestCode != 101 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
