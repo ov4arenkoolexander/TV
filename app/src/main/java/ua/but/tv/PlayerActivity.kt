@@ -2,13 +2,17 @@ package ua.but.tv
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.media.AudioManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.widget.Button
-import android.os.Bundle
 import android.view.View
+import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -18,20 +22,34 @@ import androidx.media3.ui.PlayerView
 
 class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
+    private lateinit var channelLabel: TextView
     private val timerHandler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
+    private lateinit var channelNames: ArrayList<String>
+    private lateinit var channelUrls: ArrayList<String>
+    private var currentIndex = 0
+    private lateinit var audioManager: AudioManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
             or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
 
-        val url = intent.getStringExtra(EXTRA_URL)
-        val name = intent.getStringExtra(EXTRA_NAME) ?: "Телеканал"
-        if (url.isNullOrBlank()) {
+        val firstUrl = intent.getStringExtra(EXTRA_URL)
+        val firstName = intent.getStringExtra(EXTRA_NAME) ?: "Телеканал"
+        if (firstUrl.isNullOrBlank()) {
             finish()
             return
         }
+
+        channelNames = intent.getStringArrayListExtra(EXTRA_CHANNEL_NAMES) ?: arrayListOf(firstName)
+        channelUrls = intent.getStringArrayListExtra(EXTRA_CHANNEL_URLS) ?: arrayListOf(firstUrl)
+        if (channelNames.size != channelUrls.size || channelUrls.isEmpty()) {
+            channelNames = arrayListOf(firstName)
+            channelUrls = arrayListOf(firstUrl)
+        }
+        currentIndex = channelUrls.indexOf(firstUrl).takeIf { it >= 0 } ?: 0
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
 
         val root = FrameLayout(this)
         val view = PlayerView(this).apply {
@@ -40,17 +58,28 @@ class PlayerActivity : Activity() {
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
 
-        val label = TextView(this).apply {
-            text = name
+        channelLabel = TextView(this).apply {
+            text = channelNames[currentIndex]
             textSize = 18f
             setTextColor(-1)
             setPadding(18, 12, 18, 12)
             setBackgroundColor(0x99000000.toInt())
         }
-        root.addView(label)
+        root.addView(channelLabel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+
+        val menuButton = Button(this).apply {
+            text = "МЕНЮ ПЛЕЄРА"
+            isFocusable = true
+            setOnClickListener { showPlayerMenu() }
+        }
+        root.addView(menuButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.START
+        ).apply { setMargins(24, 0, 0, 24) })
 
         val sleepButton = Button(this).apply {
-            text = "Таймер сну"
+            text = "ТАЙМЕР СНУ"
             isFocusable = true
             setOnClickListener { showSleepTimer() }
         }
@@ -61,47 +90,136 @@ class PlayerActivity : Activity() {
         ).apply { setMargins(0, 0, 24, 24) })
 
         setContentView(root)
-
         try {
             val exo = ExoPlayer.Builder(this).build()
             player = exo
             view.player = exo
             exo.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    val cause = generateSequence(error as Throwable?) { it.cause }
-                        .take(5)
-                        .map { throwable ->
-                            val detail = throwable.message?.take(110).orEmpty()
-                            if (detail.isBlank()) throwable.javaClass.simpleName
-                            else "${throwable.javaClass.simpleName}: $detail"
-                        }
-                        .joinToString(" ← ")
-                    label.text = "$name\nПомилка: ${error.errorCodeName} (${error.errorCode})\n$cause"
-                    android.widget.Toast.makeText(
-                        this@PlayerActivity,
-                        "Не вдалося відтворити канал. Код: ${error.errorCodeName}",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
+                    channelLabel.text = "${channelNames[currentIndex]}\nПомилка: ${error.errorCodeName} (${error.errorCode})"
                 }
             })
-            exo.setMediaItem(MediaItem.fromUri(url))
-            exo.prepare()
-            exo.playWhenReady = true
+            playCurrentChannel()
         } catch (error: Exception) {
-            label.text = "Не вдалося запустити плеєр: ${error.javaClass.simpleName}"
-            android.widget.Toast.makeText(
-                this,
-                "Помилка запуску плеєра: ${error.javaClass.simpleName}",
-                android.widget.Toast.LENGTH_LONG
-            ).show()
+            channelLabel.text = "Помилка запуску плеєра: ${error.javaClass.simpleName}"
         }
+    }
+
+    private fun playCurrentChannel() {
+        val exo = player ?: return
+        channelLabel.text = channelNames[currentIndex]
+        exo.setMediaItem(MediaItem.fromUri(channelUrls[currentIndex]))
+        exo.prepare()
+        exo.playWhenReady = true
+    }
+
+    private fun showPlayerMenu() {
+        val items = arrayOf("Список каналів", "Телепрограма", "Яскравість", "Гучність", "Налаштування")
+        AlertDialog.Builder(this)
+            .setTitle("Керування плеєром")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showChannels()
+                    1 -> showProgramGuide()
+                    2 -> showBrightness()
+                    3 -> showVolume()
+                    4 -> showSettings()
+                }
+            }
+            .setNegativeButton("Закрити", null)
+            .show()
+    }
+
+    private fun showChannels() {
+        AlertDialog.Builder(this)
+            .setTitle("Канали")
+            .setSingleChoiceItems(channelNames.toTypedArray(), currentIndex) { dialog, which ->
+                currentIndex = which
+                playCurrentChannel()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Назад", null)
+            .show()
+    }
+
+    private fun showProgramGuide() {
+        AlertDialog.Builder(this)
+            .setTitle("Телепрограма")
+            .setMessage("Для показу передач потрібне джерело телепрограми XMLTV (EPG). Поточний каталог каналів такого розкладу не передає. Підключення джерела EPG потрібно додати окремо.")
+            .setPositiveButton("Зрозуміло", null)
+            .show()
+    }
+
+    private fun showBrightness() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 8)
+        }
+        val value = TextView(this).apply { text = "Яскравість екрана" }
+        val slider = SeekBar(this).apply { max = 100 }
+        val current = window.attributes.screenBrightness
+        val initial = if (current < 0f) 100 else (current * 100).toInt().coerceIn(1, 100)
+        slider.progress = initial
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val params = window.attributes
+                params.screenBrightness = (progress.coerceAtLeast(1) / 100f)
+                window.attributes = params
+                value.text = "Яскравість: ${progress.coerceAtLeast(1)}%"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        value.text = "Яскравість: $initial%"
+        layout.addView(value)
+        layout.addView(slider)
+        AlertDialog.Builder(this).setTitle("Яскравість").setView(layout)
+            .setPositiveButton("Готово", null).show()
+    }
+
+    private fun showVolume() {
+        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 8)
+        }
+        val value = TextView(this).apply { text = "Гучність: $currentVolume / $maxVolume" }
+        val slider = SeekBar(this).apply {
+            max = maxVolume
+            progress = currentVolume
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, progress, 0)
+                    value.text = "Гучність: $progress / $maxVolume"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        layout.addView(value)
+        layout.addView(slider)
+        AlertDialog.Builder(this).setTitle("Гучність").setView(layout)
+            .setPositiveButton("Готово", null).show()
+    }
+
+    private fun showSettings() {
+        val items = arrayOf("Яскравість екрана", "Гучність", "Телепрограма (EPG)", "Таймер сну")
+        AlertDialog.Builder(this).setTitle("Налаштування плеєра")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showBrightness()
+                    1 -> showVolume()
+                    2 -> showProgramGuide()
+                    3 -> showSleepTimer()
+                }
+            }.setNegativeButton("Закрити", null).show()
     }
 
     private fun showSleepTimer() {
         val options = arrayOf("Вимкнути таймер", "15 хвилин", "30 хвилин", "60 хвилин", "120 хвилин")
         val minutes = listOf(0, 15, 30, 60, 120)
-        AlertDialog.Builder(this)
-            .setTitle("Таймер сну")
+        AlertDialog.Builder(this).setTitle("Таймер сну")
             .setItems(options) { _, which ->
                 sleepTask?.let { timerHandler.removeCallbacks(it) }
                 val selected = minutes[which]
@@ -109,17 +227,12 @@ class PlayerActivity : Activity() {
                     sleepTask = null
                     android.widget.Toast.makeText(this, "Таймер вимкнено", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
-                    val task = Runnable {
-                        player?.pause()
-                        finish()
-                    }
+                    val task = Runnable { player?.pause(); finish() }
                     sleepTask = task
                     timerHandler.postDelayed(task, selected * 60_000L)
                     android.widget.Toast.makeText(this, "Відтворення зупиниться через $selected хв.", android.widget.Toast.LENGTH_SHORT).show()
                 }
-            }
-            .setNegativeButton("Скасувати", null)
-            .show()
+            }.setNegativeButton("Скасувати", null).show()
     }
 
     override fun onStop() {
@@ -138,5 +251,7 @@ class PlayerActivity : Activity() {
     companion object {
         const val EXTRA_URL = "channel_url"
         const val EXTRA_NAME = "channel_name"
+        const val EXTRA_CHANNEL_NAMES = "channel_names"
+        const val EXTRA_CHANNEL_URLS = "channel_urls"
     }
 }
